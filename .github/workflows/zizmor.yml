@@ -1,0 +1,23 @@
+name: Zizmor
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zizmor:
+    permissions:
+      contents: read
+      actions: read # Identify the workflow run for the SARIF report.
+      security-events: write # Upload SARIF to code scanning.
+    uses: airshiplabs/.github/.github/workflows/reusable-zizmor.yml@38448e43d6988ffd1f29402f378ecdfb4ac6f0dc
+    with:
+      upload_sarif: true
+      min_severity: low
