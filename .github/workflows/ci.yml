@@ -69,7 +69,7 @@ jobs:
           cleanup() {
             pkill -f "^$app/Contents/MacOS/plaintask$" || true
             cat "$logs/out" "$logs/err"
-            hdiutil detach "$logs/mount"
+            hdiutil detach "$logs/mount" || hdiutil detach -force "$logs/mount" || true
           }
           trap cleanup EXIT
           diff --no-dereference -qr /Applications/Plaintask.app "$app"
