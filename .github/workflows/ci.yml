@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   audit:
     runs-on: macos-latest
@@ -24,3 +28,57 @@ jobs:
           brew style airshiplabs/tap
           brew audit --strict --cask airshiplabs/tap/plaintask
           brew audit --strict airshiplabs/tap/plaintask-cli
+
+      - name: Test the installed CLI and native lock
+        run: |
+          brew install airshiplabs/tap/plaintask-cli
+          brew test airshiplabs/tap/plaintask-cli
+          tasks="$(mktemp -d)"
+          cli="$(brew --prefix)/bin/plaintask"
+          "$cli" --folder "$tasks" capture "Check native locking"
+          "$cli" --folder "$tasks" view inbox --json | jq -e 'any(.[]; .title == "Check native locking")'
+
+      - name: Check the app on a fresh Apple Silicon runner
+        timeout-minutes: 3
+        run: |
+          test "$(uname -m)" = arm64
+          app=/Applications/Plaintask.app
+          test ! -e "$app"
+          brew install --cask airshiplabs/tap/plaintask
+          codesign --verify --deep --strict "$app"
+          spctl -a -vv "$app"
+          codesign -vvvv -R=notarized --check-notarization "$app"
+          syspolicy_check distribution "$app"
+
+      # Launch Services can wait for an interactive confirmation on first open.
+      # Keep quarantine intact and measure startup from the matching release image.
+      - name: Verify the first frame and updater from the release DMG
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          logs="$(mktemp -d)"
+          brew info --json=v2 --cask airshiplabs/tap/plaintask > "$logs/cask.json"
+          url="$(jq -er '.casks[0].url' "$logs/cask.json")"
+          sha="$(jq -er '.casks[0].sha256' "$logs/cask.json")"
+          curl -fsSL --proto '=https' --max-time 45 -o "$logs/app.dmg" -- "$url"
+          test "$(shasum -a 256 "$logs/app.dmg" | cut -d' ' -f1)" = "$sha"
+          mkdir "$logs/mount"
+          app="$logs/mount/Plaintask.app"
+          touch "$logs/out" "$logs/err"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$logs/mount" "$logs/app.dmg"
+          cleanup() {
+            pkill -f "^$app/Contents/MacOS/plaintask$" || true
+            cat "$logs/out" "$logs/err"
+            hdiutil detach "$logs/mount"
+          }
+          trap cleanup EXIT
+          diff --no-dereference -qr /Applications/Plaintask.app "$app"
+          codesign --verify --deep --strict "$app"
+          spctl -a -vv "$app"
+          python3 -c 'import subprocess, sys; subprocess.run(sys.argv[1:], timeout=30, check=True)' \
+            open -g -W -n --env PLAINTASK_MEASURE_LAUNCH=1 --stdout "$logs/out" --stderr "$logs/err" "$app"
+          grep -Fx ready "$logs/out"
+          grep -Fx first-frame "$logs/out"
+          if grep -F 'plaintask: updates are off:' "$logs/err"; then
+            exit 1
+          fi
