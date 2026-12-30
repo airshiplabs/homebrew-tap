@@ -24,3 +24,22 @@ jobs:
           brew style airshiplabs/tap
           brew audit --strict --cask airshiplabs/tap/plaintask
           brew audit --strict airshiplabs/tap/plaintask-cli
+
+      - name: Test the installed CLI and native lock
+        run: |
+          brew install airshiplabs/tap/plaintask-cli
+          brew test airshiplabs/tap/plaintask-cli
+          tasks="$(mktemp -d)"
+          cli="$(brew --prefix)/bin/plaintask"
+          "$cli" --folder "$tasks" capture "Check native locking"
+          "$cli" --folder "$tasks" view inbox --json | jq -e 'any(.[]; .title == "Check native locking")'
+
+      - name: Check the app on a fresh Apple Silicon runner
+        run: |
+          test "$(uname -m)" = arm64
+          app=/Applications/Plaintask.app
+          test ! -e "$app"
+          brew install --cask airshiplabs/tap/plaintask
+          codesign --verify --deep --strict "$app"
+          spctl -a -vv "$app"
+          open -g "$app"

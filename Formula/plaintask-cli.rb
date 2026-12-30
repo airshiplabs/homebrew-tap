@@ -21,7 +21,17 @@ class PlaintaskCli < Formula
   test do
     assert_match version.to_s, shell_output("#{bin}/plaintask --version")
     assert_path_exists bin/"plaintask-mcp"
+
+    # The CLI uses the account database for locks. Keep them inside Homebrew's test home.
+    (testpath/"test-home.cjs").write <<~JS
+      const os = require("node:os");
+      const userInfo = os.userInfo;
+      os.userInfo = (...args) => ({ ...userInfo(...args), homedir: process.env.HOME });
+      require("node:module").syncBuiltinESMExports();
+    JS
+    ENV["NODE_OPTIONS"] = "--require=./test-home.cjs"
     system bin/"plaintask", "--folder", testpath, "capture", "Brew check"
+    assert_equal 1, testpath.glob(".config/plaintask/locks/*/write.lock").length
     assert_match "Brew check", shell_output("#{bin}/plaintask --folder #{testpath} view inbox --json")
   end
 end
