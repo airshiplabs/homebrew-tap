@@ -19,8 +19,14 @@ class PlaintaskCli < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/plaintask --version")
+    cli = (bin/"plaintask").to_s.shellescape
+    assert_match version.to_s, shell_output("#{cli} --version")
     assert_path_exists bin/"plaintask-mcp"
+    request = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }
+    response = pipe_output((bin/"plaintask-mcp").to_s.shellescape, "#{request.to_json}\n", 0)
+    server = JSON.parse(response).fetch("result").fetch("serverInfo")
+    assert_equal "plaintask", server.fetch("name")
+    assert_equal version.to_s, server.fetch("version")
 
     # The CLI uses the account database for locks. Keep them inside Homebrew's test home.
     (testpath/"test-home.cjs").write <<~JS
@@ -32,6 +38,6 @@ class PlaintaskCli < Formula
     ENV["NODE_OPTIONS"] = "--require=./test-home.cjs"
     system bin/"plaintask", "--folder", testpath, "capture", "Brew check"
     assert_equal 1, testpath.glob(".config/plaintask/locks/*/write.lock").length
-    assert_match "Brew check", shell_output("#{bin}/plaintask --folder #{testpath} view inbox --json")
+    assert_match "Brew check", shell_output("#{cli} --folder #{testpath.to_s.shellescape} view inbox --json")
   end
 end

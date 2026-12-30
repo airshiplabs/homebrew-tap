@@ -35,6 +35,7 @@ jobs:
           "$cli" --folder "$tasks" view inbox --json | jq -e 'any(.[]; .title == "Check native locking")'
 
       - name: Check the app on a fresh Apple Silicon runner
+        timeout-minutes: 3
         run: |
           test "$(uname -m)" = arm64
           app=/Applications/Plaintask.app
@@ -42,4 +43,21 @@ jobs:
           brew install --cask airshiplabs/tap/plaintask
           codesign --verify --deep --strict "$app"
           spctl -a -vv "$app"
-          open -g "$app"
+          codesign -vvvv -R=notarized --check-notarization "$app"
+          syspolicy_check distribution "$app"
+
+      - name: Verify the first frame and updater startup
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          app=/Applications/Plaintask.app
+          logs="$(mktemp -d)"
+          touch "$logs/out" "$logs/err"
+          trap 'pkill -f "^/Applications/Plaintask[.]app/Contents/MacOS/plaintask$" || true; cat "$logs/out" "$logs/err"' EXIT
+          python3 -c 'import subprocess, sys; subprocess.run(sys.argv[1:], timeout=30, check=True)' \
+            open -g -W -n --env PLAINTASK_MEASURE_LAUNCH=1 --stdout "$logs/out" --stderr "$logs/err" "$app"
+          grep -Fx ready "$logs/out"
+          grep -Fx first-frame "$logs/out"
+          if grep -F 'plaintask: updates are off:' "$logs/err"; then
+            exit 1
+          fi

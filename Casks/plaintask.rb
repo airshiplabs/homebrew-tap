@@ -21,6 +21,10 @@ cask "plaintask" do
   zap trash: [
     "~/Library/Application Scripts/com.airshiplabs.plaintask",
     "~/Library/Caches/com.airshiplabs.plaintask",
+    "~/Library/Containers/com.airshiplabs.plaintask/Data/Library/Caches/com.airshiplabs.plaintask",
+    "~/Library/Containers/com.airshiplabs.plaintask/Data/Library/HTTPStorages/com.airshiplabs.plaintask",
+    "~/Library/Containers/com.airshiplabs.plaintask/Data/Library/Preferences/com.airshiplabs.plaintask.plist",
+    "~/Library/Containers/com.airshiplabs.plaintask/Data/Library/WebKit/com.airshiplabs.plaintask",
     "~/Library/HTTPStorages/com.airshiplabs.plaintask",
     "~/Library/Preferences/com.airshiplabs.plaintask.plist",
     "~/Library/WebKit/com.airshiplabs.plaintask",
