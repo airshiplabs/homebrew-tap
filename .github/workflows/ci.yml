@@ -72,7 +72,7 @@ jobs:
             hdiutil detach "$logs/mount"
           }
           trap cleanup EXIT
-          diff -qr /Applications/Plaintask.app "$app"
+          diff --no-dereference -qr /Applications/Plaintask.app "$app"
           codesign --verify --deep --strict "$app"
           spctl -a -vv "$app"
           python3 -c 'import subprocess, sys; subprocess.run(sys.argv[1:], timeout=30, check=True)' \
