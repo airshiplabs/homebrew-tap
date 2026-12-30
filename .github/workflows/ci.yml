@@ -66,17 +66,24 @@ jobs:
           app="$logs/mount/Plaintask.app"
           touch "$logs/out" "$logs/err"
           hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$logs/mount" "$logs/app.dmg"
-          cleanup() {
-            pkill -f "^$app/Contents/MacOS/plaintask$" || true
-            cat "$logs/out" "$logs/err"
+          detach_image() {
             # Launch Services can still hold the volume after the app exits.
+            local delay rc
             for delay in 1 2 4; do
               hdiutil detach "$logs/mount" && return 0
               rc=$?
               if [[ "$rc" -ne 16 ]]; then return "$rc"; fi
               sleep "$delay"
             done
-            hdiutil detach "$logs/mount"
+            hdiutil detach -force "$logs/mount"
+          }
+          cleanup() {
+            local launch_status=$? detach_status=0
+            pkill -f "^$app/Contents/MacOS/plaintask$" || true
+            cat "$logs/out" "$logs/err"
+            detach_image || detach_status=$?
+            if (( launch_status != 0 )); then exit "$launch_status"; fi
+            exit "$detach_status"
           }
           trap cleanup EXIT
           diff --no-dereference -qr /Applications/Plaintask.app "$app"
