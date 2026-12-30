@@ -16,6 +16,9 @@ jobs:
   audit:
     runs-on: macos-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,36 +29,72 @@ jobs:
           brew tap airshiplabs/tap "$GITHUB_WORKSPACE"
           brew trust --tap airshiplabs/tap
           brew style airshiplabs/tap
-          brew audit --strict --cask airshiplabs/tap/plaintask
-          brew audit --strict airshiplabs/tap/plaintask-cli
+          shopt -s nullglob
+          casks=(Casks/*.rb)
+          formulas=(Formula/*.rb)
+          if (( ${#casks[@]} + ${#formulas[@]} == 0 )); then
+            echo "No casks or formulas found" >&2
+            exit 1
+          fi
+          for file in "${casks[@]}"; do
+            name="$(basename "$file" .rb)"
+            brew audit --strict --cask "airshiplabs/tap/$name"
+          done
+          for file in "${formulas[@]}"; do
+            name="$(basename "$file" .rb)"
+            brew audit --strict "airshiplabs/tap/$name"
+          done
 
-      - name: Test the installed CLI and native lock
+      - name: Install and test each formula
         run: |
-          brew install airshiplabs/tap/plaintask-cli
-          brew test airshiplabs/tap/plaintask-cli
+          shopt -s nullglob
+          for file in Formula/*.rb; do
+            name="$(basename "$file" .rb)"
+            brew install "airshiplabs/tap/$name"
+            brew test "airshiplabs/tap/$name"
+          done
+
+      - name: Check Plaintask CLI native locking
+        run: |
+          [[ -f Formula/plaintask-cli.rb ]] || exit 0
           tasks="$(mktemp -d)"
           cli="$(brew --prefix)/bin/plaintask"
           "$cli" --folder "$tasks" capture "Check native locking"
           "$cli" --folder "$tasks" view inbox --json | jq -e 'any(.[]; .title == "Check native locking")'
 
-      - name: Check the app on a fresh Apple Silicon runner
-        timeout-minutes: 3
+      - name: Install each cask and verify every app on Apple Silicon
         run: |
-          test "$(uname -m)" = arm64
-          app=/Applications/Plaintask.app
-          test ! -e "$app"
-          brew install --cask airshiplabs/tap/plaintask
-          codesign --verify --deep --strict "$app"
-          spctl -a -vv "$app"
-          codesign -vvvv -R=notarized --check-notarization "$app"
-          syspolicy_check distribution "$app"
+          shopt -s nullglob
+          for file in Casks/*.rb; do
+            test "$(uname -m)" = arm64
+            name="$(basename "$file" .rb)"
+            apps="$(brew info --json=v2 --cask "airshiplabs/tap/$name" | jq -er '
+              [.casks[0].artifacts[] | select(.app)
+                | .target // .app[1].target // (.app[0] | split("/") | last)
+                | ltrimstr("/Applications/")]
+              | if length == 0 then error("No app bundles found") else .[] end
+              | if endswith(".app") and (test("[[:cntrl:]]") | not)
+                   and (split("/") | all(. != "" and . != "." and . != ".."))
+                then "/Applications/" + . else error("Invalid app target") end
+            ')"
+            while IFS= read -r app; do
+              [[ ! -e "$app" && ! -L "$app" ]] || { echo "Already installed: $app" >&2; exit 1; }
+            done <<< "$apps"
+            brew install --cask "airshiplabs/tap/$name"
+            while IFS= read -r app; do
+              codesign --verify --deep --strict "$app"
+              spctl -a -vv "$app"
+              codesign -vvvv -R=notarized --check-notarization "$app"
+              syspolicy_check distribution "$app"
+            done <<< "$apps"
+          done
 
       # Launch Services can wait for an interactive confirmation on first open.
       # Keep quarantine intact and measure startup from the matching release image.
-      - name: Verify the first frame and updater from the release DMG
+      - name: Verify the first frame and updater from the Plaintask release DMG
         timeout-minutes: 2
-        shell: bash
         run: |
+          [[ -f Casks/plaintask.rb ]] || exit 0
           logs="$(mktemp -d)"
           brew info --json=v2 --cask airshiplabs/tap/plaintask > "$logs/cask.json"
           url="$(jq -er '.casks[0].url' "$logs/cask.json")"

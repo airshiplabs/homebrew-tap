@@ -1,15 +1,22 @@
-# Plaintask for Homebrew
+# Airship Labs Homebrew Tap
 
-[Plaintask](https://plaintask.app/) stores your tasks in Markdown files.
+Install Airship Labs apps and command-line tools with [Homebrew](https://brew.sh/).
 
-Install the desktop app on Apple Silicon with macOS Monterey or later.
+## Casks
 
-```sh
-brew install --cask airshiplabs/tap/plaintask
-```
+| App | Requirements | Install |
+| --- | --- | --- |
+| [Plaintask](https://plaintask.app/) | Apple Silicon, macOS Monterey or later | `brew install --cask airshiplabs/tap/plaintask` |
 
-Install the command-line tool (`plaintask`) and MCP server (`plaintask-mcp`).
+## Formulas
 
-```sh
-brew install airshiplabs/tap/plaintask-cli
-```
+| Formula | Commands | Install |
+| --- | --- | --- |
+| [plaintask-cli](https://plaintask.app/) | `plaintask` and `plaintask-mcp` | `brew install airshiplabs/tap/plaintask-cli` |
+
+## Adding a package
+
+Add `Casks/<name>.rb` or `Formula/<name>.rb` and list it above.
+[CI](.github/workflows/ci.yml) automatically audits and installs each package.
+It runs `brew test` for every formula and verifies the signature and notarization
+of every app in each cask. Each cask must declare at least one `.app` bundle.
