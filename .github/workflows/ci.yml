@@ -69,6 +69,13 @@ jobs:
           cleanup() {
             pkill -f "^$app/Contents/MacOS/plaintask$" || true
             cat "$logs/out" "$logs/err"
+            # Launch Services can still hold the volume after the app exits.
+            for delay in 1 2 4; do
+              hdiutil detach "$logs/mount" && return 0
+              rc=$?
+              if [[ "$rc" -ne 16 ]]; then return "$rc"; fi
+              sleep "$delay"
+            done
             hdiutil detach "$logs/mount"
           }
           trap cleanup EXIT
